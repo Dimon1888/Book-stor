@@ -6,16 +6,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.test.context.TestPropertySource;
 
 @DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = {
-        "spring.jpa.hibernate.ddl-auto=none"
-})
-public class CategoryRepositoryTest {
+class CategoryRepositoryTest {
 
     @Autowired
     private CategoryRepository categoryRepository;
@@ -31,6 +25,7 @@ public class CategoryRepositoryTest {
         Category savedCategory = categoryRepository.save(category);
         Optional<Category> foundCategory = categoryRepository.findById(savedCategory.getId());
 
+        // Then
         assertThat(foundCategory).isPresent();
         assertThat(foundCategory.get().getId()).isEqualTo(savedCategory.getId());
         assertThat(foundCategory.get().getName()).isEqualTo("Fiction");
@@ -47,9 +42,11 @@ public class CategoryRepositoryTest {
         Category savedCategory = categoryRepository.save(category);
         Long categoryId = savedCategory.getId();
 
+        // When
         categoryRepository.deleteById(categoryId);
         Optional<Category> foundCategory = categoryRepository.findById(categoryId);
 
+        // Then
         assertThat(foundCategory).isNotPresent();
     }
 }
