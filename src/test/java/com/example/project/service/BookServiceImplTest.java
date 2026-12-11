@@ -1,224 +1,327 @@
 package com.example.project.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
+import com.example.project.AbstractIntegrationTest;
 import com.example.project.dto.BookDto;
 import com.example.project.dto.BookDtoWithoutCategoryIds;
 import com.example.project.dto.BookSearchParametersDto;
 import com.example.project.dto.CreateBookRequestDto;
 import com.example.project.exception.EntityNotFoundException;
-import com.example.project.mapper.BookMapper;
-import com.example.project.model.Book;
 import com.example.project.repository.BookRepository;
-import com.example.project.repository.book.BookSpecificationBuilder;
-import com.example.project.service.impl.BookServiceImpl;
+import java.math.BigDecimal;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
+import org.springframework.test.context.jdbc.Sql;
 
-@ExtendWith(MockitoExtension.class)
-class BookServiceImplTest {
+class BookServiceImplTest extends AbstractIntegrationTest {
 
-    @Mock
+    @Autowired
+    private BookService bookService;
+
+    @Autowired
     private BookRepository bookRepository;
 
-    @Mock
-    private BookMapper bookMapper;
-
-    @Mock
-    private BookSpecificationBuilder bookSpecificationBuilder;
-
-    @InjectMocks
-    private BookServiceImpl bookService;
-
     @Test
-    @DisplayName("Get all books - Returns page of BookDto")
+    @DisplayName("Get all books - Valid pageable - Returns page of BookDto")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/categories/add-categories.sql",
+                    "classpath:database/books/add-books.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
     void getAll_ValidPageable_ReturnsPageBookDto() {
         Pageable pageable = PageRequest.of(0, 10);
-        Book book = new Book();
-        BookDto bookDto = new BookDto();
-        Page<Book> bookPage = new PageImpl<>(List.of(book), pageable, 1);
-
-        when(bookRepository.findAll(pageable)).thenReturn(bookPage);
-        when(bookMapper.toDto(book)).thenReturn(bookDto);
 
         Page<BookDto> result = bookService.getAll(pageable);
 
-        assertNotNull(result);
-        assertEquals(1, result.getTotalElements());
-        assertEquals(bookDto, result.getContent().get(0));
-        verify(bookRepository).findAll(pageable);
-        verify(bookMapper).toDto(book);
+        assertThat(result).isNotNull();
+        assertThat(result.getContent()).hasSize(2);
     }
 
     @Test
-    @DisplayName("Search books - Returns page of BookDto")
-    void search_ValidParameters_ReturnsPageBookDto() {
-        // Given
+    @DisplayName("Search books - Valid title parameter - Returns matching BookDto")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/categories/add-categories.sql",
+                    "classpath:database/books/add-books.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
+    void search_ValidTitle_ReturnsMatchingBookDto() {
         Pageable pageable = PageRequest.of(0, 10);
-        BookSearchParametersDto searchParams = new BookSearchParametersDto("Java", "Author", "SomeValue");
-        Book book = new Book();
-        BookDto bookDto = new BookDto();
-        Page<Book> bookPage = new PageImpl<>(List.of(book), pageable, 1);
-        Specification<Book> spec = (root, query, criteriaBuilder) -> null;
-
-        when(bookSpecificationBuilder.build(searchParams)).thenReturn(spec);
-        when(bookRepository.findAll(spec, pageable)).thenReturn(bookPage);
-        when(bookMapper.toDto(book)).thenReturn(bookDto);
+        BookSearchParametersDto searchParams = new BookSearchParametersDto("Sample Book 1", null, null);
 
         Page<BookDto> result = bookService.search(searchParams, pageable);
 
-        assertNotNull(result);
-        assertEquals(1, result.getTotalElements());
-        assertEquals(bookDto, result.getContent().get(0));
-        verify(bookSpecificationBuilder).build(searchParams);
-        verify(bookRepository).findAll(spec, pageable);
+        assertThat(result).isNotNull();
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).getTitle()).isEqualTo("Sample Book 1");
     }
 
     @Test
-    @DisplayName("Get book by valid ID - Returns BookDto")
+    @DisplayName("Get book by ID - Existing ID - Returns BookDto")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/categories/add-categories.sql",
+                    "classpath:database/books/add-books.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
     void getBookById_ValidId_ReturnsBookDto() {
-        Long bookId = 1L;
-        Book book = new Book();
-        BookDto bookDto = new BookDto();
+        BookDto result = bookService.getBookById(1L);
 
-        when(bookRepository.findById(bookId)).thenReturn(Optional.of(book));
-        when(bookMapper.toDto(book)).thenReturn(bookDto);
-
-        BookDto result = bookService.getBookById(bookId);
-
-        assertEquals(bookDto, result, "The returned BookDto should match the expected DTO");
-        verify(bookRepository).findById(bookId);
-        verify(bookMapper).toDto(book);
+        assertThat(result).isNotNull();
+        assertThat(result.getId()).isEqualTo(1L);
+        assertThat(result.getTitle()).isEqualTo("Sample Book 1");
     }
 
     @Test
-    @DisplayName("Get book by invalid ID - Throws EntityNotFoundException")
-    void getBookById_InvalidId_ThrowsEntityNotFoundException() {
-        Long invalidId = 999L;
-        when(bookRepository.findById(invalidId)).thenReturn(Optional.empty());
-
-        assertThrows(EntityNotFoundException.class, () -> bookService.getBookById(invalidId));
-        verify(bookRepository).findById(invalidId);
-    }
-
-    @Test
-    @DisplayName("Create book - Returns saved BookDto")
+    @DisplayName("Create book - Valid request - Saves book in DB and returns BookDto")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/categories/add-categories.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
     void createBook_ValidRequest_ReturnsBookDto() {
-        CreateBookRequestDto requestDto = new CreateBookRequestDto();
-        Book book = new Book();
-        Book savedBook = new Book();
-        BookDto bookDto = new BookDto();
-
-        when(bookMapper.toEntity(requestDto)).thenReturn(book);
-        when(bookRepository.save(book)).thenReturn(savedBook);
-        when(bookMapper.toDto(savedBook)).thenReturn(bookDto);
+        CreateBookRequestDto requestDto = buildRequestDto(
+                "Clean Code",
+                "Robert C. Martin",
+                "978-0132350884",
+                BigDecimal.valueOf(34.99),
+                "Agile software craftsmanship",
+                "clean-code.jpg",
+                List.of(1L)
+        );
 
         BookDto result = bookService.createBook(requestDto);
 
-        assertEquals(bookDto, result);
-        verify(bookMapper).toEntity(requestDto);
-        verify(bookRepository).save(book);
-        verify(bookMapper).toDto(savedBook);
+        assertThat(result).isNotNull();
+        assertThat(result.getId()).isNotNull();
+        assertThat(result.getTitle()).isEqualTo("Clean Code");
+        assertThat(bookRepository.findById(result.getId())).isPresent();
     }
 
     @Test
-    @DisplayName("Update book with valid ID - Returns updated BookDto")
+    @DisplayName("Update book - Valid ID and request - Updates book in DB and returns BookDto")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/categories/add-categories.sql",
+                    "classpath:database/books/add-books.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
     void update_ValidId_ReturnsUpdatedBookDto() {
-        Long bookId = 1L;
-        CreateBookRequestDto requestDto = new CreateBookRequestDto();
-        Book book = new Book();
-        Book updatedBook = new Book();
-        BookDto bookDto = new BookDto();
-
-        when(bookRepository.findById(bookId)).thenReturn(Optional.of(book));
-        when(bookRepository.save(book)).thenReturn(updatedBook);
-        when(bookMapper.toDto(updatedBook)).thenReturn(bookDto);
-
-        BookDto result = bookService.update(bookId, requestDto);
-
-        assertEquals(bookDto, result);
-        verify(bookRepository).findById(bookId);
-        verify(bookMapper).updateBookFromDto(requestDto, book);
-        verify(bookRepository).save(book);
-        verify(bookMapper).toDto(updatedBook);
-    }
-
-    @Test
-    @DisplayName("Update book with invalid ID - Throws EntityNotFoundException")
-    void update_InvalidId_ThrowsEntityNotFoundException() {
-        Long invalidId = 999L;
-        CreateBookRequestDto requestDto = new CreateBookRequestDto();
-
-        when(bookRepository.findById(invalidId)).thenReturn(Optional.empty());
-
-        assertThrows(EntityNotFoundException.class, () -> bookService.update(invalidId, requestDto));
-        verify(bookRepository).findById(invalidId);
-        verify(bookRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("Delete book with valid ID - Success")
-    void deleteById_ValidId_Success() {
-        Long bookId = 1L;
-
-        when(bookRepository.existsById(bookId)).thenReturn(true);
-
-        bookService.deleteById(bookId);
-
-        verify(bookRepository).existsById(bookId);
-        verify(bookRepository).deleteById(bookId);
-    }
-
-    @Test
-    @DisplayName("Delete book with invalid ID - Throws EntityNotFoundException")
-    void deleteById_InvalidId_ThrowsEntityNotFoundException() {
-        Long invalidId = 999L;
-
-        when(bookRepository.existsById(invalidId)).thenReturn(false);
-
-        assertThrows(EntityNotFoundException.class, () -> bookService.deleteById(invalidId));
-        verify(bookRepository).existsById(invalidId);
-        verify(bookRepository, never()).deleteById(any());
-    }
-
-    @Test
-    @DisplayName("Get books by category ID - Returns page of BookDtoWithoutCategoryIds")
-    void getBooksByCategoryId_ValidId_ReturnsPage() {
-        Long categoryId = 1L;
-        Pageable pageable = PageRequest.of(0, 10);
-        Book book = new Book();
-        BookDtoWithoutCategoryIds dtoWithoutCategories = new BookDtoWithoutCategoryIds(
-                1L, "Test Title", "Test Author", "1234567890",
-                java.math.BigDecimal.valueOf(100.0), "Test Description", "Test Image"
+        CreateBookRequestDto requestDto = buildRequestDto(
+                "Updated Book Title",
+                "Updated Author",
+                "978-0132350884",
+                BigDecimal.valueOf(49.99),
+                "Updated description",
+                "updated.jpg",
+                List.of(1L)
         );
-        Page<Book> bookPage = new PageImpl<>(List.of(book), pageable, 1);
 
-        when(bookRepository.findAllByCategoriesId(categoryId, pageable)).thenReturn(bookPage);
-        when(bookMapper.toDtoWithoutCategories(book)).thenReturn(dtoWithoutCategories);
+        BookDto result = bookService.update(1L, requestDto);
 
-        Page<BookDtoWithoutCategoryIds> result = bookService.getBooksByCategoryId(categoryId, pageable);
+        assertThat(result).isNotNull();
+        assertThat(result.getId()).isEqualTo(1L);
+        assertThat(result.getTitle()).isEqualTo("Updated Book Title");
+    }
 
-        assertNotNull(result);
-        assertEquals(1, result.getTotalElements());
-        assertEquals(dtoWithoutCategories, result.getContent().get(0));
-        verify(bookRepository).findAllByCategoriesId(categoryId, pageable);
-        verify(bookMapper).toDtoWithoutCategories(book);
+    @Test
+    @DisplayName("Delete book by ID - Existing ID - Removes book")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/categories/add-categories.sql",
+                    "classpath:database/books/add-books.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
+    void deleteById_ValidId_Success() {
+        bookService.deleteById(1L);
+
+        assertThat(bookRepository.findById(1L)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Get books by category ID - Valid ID - Returns page of BookDtoWithoutCategoryIds")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/categories/add-categories.sql",
+                    "classpath:database/books/add-books.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
+    void getBooksByCategoryId_ValidId_ReturnsPage() {
+        Pageable pageable = PageRequest.of(0, 10);
+
+        Page<BookDtoWithoutCategoryIds> result = bookService.getBooksByCategoryId(1L, pageable);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getContent()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("Get all books - Empty database - Returns empty page")
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    void getAll_EmptyDatabase_ReturnsEmptyPage() {
+        Pageable pageable = PageRequest.of(0, 10);
+
+        Page<BookDto> result = bookService.getAll(pageable);
+
+        assertThat(result).isNotNull();
+        assertThat(result.isEmpty()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Search books - Non-matching title - Returns empty page")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/categories/add-categories.sql",
+                    "classpath:database/books/add-books.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
+    void search_NoMatches_ReturnsEmptyPage() {
+        Pageable pageable = PageRequest.of(0, 10);
+        BookSearchParametersDto searchParams = new BookSearchParametersDto("NonExistentTitle", null, null);
+
+        Page<BookDto> result = bookService.search(searchParams, pageable);
+
+        assertThat(result).isNotNull();
+        assertThat(result.isEmpty()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Get book by ID - Non-existent ID - Throws EntityNotFoundException")
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    void getBookById_InvalidId_ThrowsEntityNotFoundException() {
+        assertThrows(EntityNotFoundException.class, () -> bookService.getBookById(9999L));
+    }
+
+    @Test
+    @DisplayName("Update book - Non-existent ID - Throws EntityNotFoundException")
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    void update_InvalidId_ThrowsEntityNotFoundException() {
+        CreateBookRequestDto requestDto = buildRequestDto(
+                "Updated Book Title",
+                "Updated Author",
+                "978-0132350884",
+                BigDecimal.valueOf(49.99),
+                "Updated description",
+                "updated.jpg",
+                List.of(1L)
+        );
+
+        assertThrows(EntityNotFoundException.class, () -> bookService.update(9999L, requestDto));
+    }
+
+    @Test
+    @DisplayName("Delete book by ID - Non-existent ID - Throws EntityNotFoundException")
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    void deleteById_InvalidId_ThrowsEntityNotFoundException() {
+        assertThrows(EntityNotFoundException.class, () -> bookService.deleteById(9999L));
+    }
+
+    @Test
+    @DisplayName("Get books by category ID - Category without books - Returns empty page")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/categories/add-categories.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
+    void getBooksByCategoryId_EmptyCategory_ReturnsEmptyPage() {
+        Pageable pageable = PageRequest.of(0, 10);
+
+        Page<BookDtoWithoutCategoryIds> result = bookService.getBooksByCategoryId(2L, pageable);
+
+        assertThat(result).isNotNull();
+        assertThat(result.isEmpty()).isTrue();
+    }
+
+    private CreateBookRequestDto buildRequestDto(
+            String title,
+            String author,
+            String isbn,
+            BigDecimal price,
+            String description,
+            String coverImage,
+            List<Long> categoryIds
+    ) {
+        CreateBookRequestDto dto = new CreateBookRequestDto();
+        dto.setTitle(title);
+        dto.setAuthor(author);
+        dto.setIsbn(isbn);
+        dto.setPrice(price);
+        dto.setDescription(description);
+        dto.setCoverImage(coverImage);
+        dto.setCategoryIds(categoryIds);
+        return dto;
     }
 }

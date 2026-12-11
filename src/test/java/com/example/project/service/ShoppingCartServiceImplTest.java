@@ -1,96 +1,148 @@
 package com.example.project.service;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+
+import com.example.project.AbstractIntegrationTest;
 import com.example.project.dto.CreateCartItemRequestDto;
 import com.example.project.dto.ShoppingCartDto;
 import com.example.project.exception.EntityNotFoundException;
-import com.example.project.mapper.ShoppingCartMapper;
-import com.example.project.model.Book;
-import com.example.project.model.ShoppingCart;
 import com.example.project.repository.BookRepository;
 import com.example.project.repository.CartItemRepository;
 import com.example.project.repository.ShoppingCartRepository;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.Optional;
-import com.example.project.service.impl.ShoppingCartServiceImpl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.jdbc.Sql;
 
-@ExtendWith(MockitoExtension.class)
-class ShoppingCartServiceImplTest {
+class ShoppingCartServiceImplTest extends AbstractIntegrationTest {
 
-    @Mock
+    @Autowired
+    private ShoppingCartService shoppingCartService;
+
+    @Autowired
     private ShoppingCartRepository shoppingCartRepository;
 
-    @Mock
+    @Autowired
     private CartItemRepository cartItemRepository;
 
-    @Mock
+    @Autowired
     private BookRepository bookRepository;
-
-    @Mock
-    private ShoppingCartMapper shoppingCartMapper;
-
-    @InjectMocks
-    private ShoppingCartServiceImpl shoppingCartService;
 
     @Test
     @DisplayName("Get shopping cart by valid user ID - Returns ShoppingCartDto")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/users/add-user.sql",
+                    "classpath:database/categories/add-categories.sql",
+                    "classpath:database/books/add-books.sql",
+                    "classpath:database/shopping-carts/add-shopping-cart.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
     void getShoppingCart_ValidUserId_ReturnsShoppingCartDto() {
         Long userId = 1L;
-        ShoppingCart cart = new ShoppingCart();
-        ShoppingCartDto expectedDto = new ShoppingCartDto(1L, userId, Collections.emptySet());
-
-        when(shoppingCartRepository.findByUserId(userId)).thenReturn(Optional.of(cart));
-        when(shoppingCartMapper.toDto(cart)).thenReturn(expectedDto);
 
         ShoppingCartDto actual = shoppingCartService.getShoppingCart(userId);
 
-        assertNotNull(actual);
-        verify(shoppingCartRepository).findByUserId(userId);
+        assertThat(actual).isNotNull();
+        assertThat(actual.userId()).isEqualTo(userId);
+        assertThat(shoppingCartRepository.findByUserId(userId)).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("Add item to shopping cart - Valid book ID and quantity - Saves item and returns updated ShoppingCartDto")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/users/add-user.sql",
+                    "classpath:database/categories/add-categories.sql",
+                    "classpath:database/books/add-books.sql",
+                    "classpath:database/shopping-carts/add-shopping-cart.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
+    void addCartItem_ValidRequest_ReturnsUpdatedShoppingCartDto() {
+        Long userId = 1L;
+        Long bookId = 1L;
+        CreateCartItemRequestDto requestDto = new CreateCartItemRequestDto(bookId, 2);
+
+        ShoppingCartDto result = shoppingCartService.addCartItem(userId, requestDto);
+
+        assertThat(result).isNotNull();
+        assertThat(result.userId()).isEqualTo(userId);
+        assertThat(result.cartItems()).isNotEmpty();
+        assertThat(bookRepository.findById(bookId)).isPresent();
     }
 
     @Test
     @DisplayName("Get shopping cart for non-existing user - Throws EntityNotFoundException")
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
     void getShoppingCart_InvalidUserId_ThrowsEntityNotFoundException() {
         Long invalidUserId = 999L;
-        when(shoppingCartRepository.findByUserId(invalidUserId)).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class,
-                () -> shoppingCartService.getShoppingCart(invalidUserId));
+        assertThrows(
+                EntityNotFoundException.class,
+                () -> shoppingCartService.getShoppingCart(invalidUserId)
+        );
     }
 
     @Test
-    @DisplayName("Add item to shopping cart - Success")
-    void addCartItem_ValidRequest_ReturnsUpdatedShoppingCartDto() {
-        Long userId = 1L;
-        Long bookId = 10L;
-        CreateCartItemRequestDto requestDto = new CreateCartItemRequestDto(bookId, 2);
+    @DisplayName("Add item to shopping cart - Non-existent user ID - Throws EntityNotFoundException")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/categories/add-categories.sql",
+                    "classpath:database/books/add-books.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
+    void addCartItem_InvalidUserId_ThrowsEntityNotFoundException() {
+        CreateCartItemRequestDto requestDto = new CreateCartItemRequestDto(1L, 2);
 
-        ShoppingCart cart = new ShoppingCart();
-        cart.setCartItems(new HashSet<>());
-        Book book = new Book();
-        book.setId(bookId);
+        assertThrows(
+                EntityNotFoundException.class,
+                () -> shoppingCartService.addCartItem(999L, requestDto)
+        );
+    }
 
-        ShoppingCartDto expectedDto = new ShoppingCartDto(1L, userId, Collections.emptySet());
+    @Test
+    @DisplayName("Add item to shopping cart - Non-existent book ID - Throws EntityNotFoundException")
+    @Sql(
+            scripts = {
+                    "classpath:database/clear-all.sql",
+                    "classpath:database/users/add-user.sql",
+                    "classpath:database/shopping-carts/add-shopping-cart.sql"
+            },
+            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
+    )
+    @Sql(
+            scripts = "classpath:database/clear-all.sql",
+            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
+    )
+    void addCartItem_InvalidBookId_ThrowsEntityNotFoundException() {
+        CreateCartItemRequestDto requestDto = new CreateCartItemRequestDto(9999L, 1);
 
-        when(shoppingCartRepository.findByUserId(userId)).thenReturn(Optional.of(cart));
-        when(bookRepository.findById(bookId)).thenReturn(Optional.of(book));
-        when(shoppingCartRepository.save(any(ShoppingCart.class))).thenReturn(cart);
-        when(shoppingCartMapper.toDto(cart)).thenReturn(expectedDto);
-
-        ShoppingCartDto result = shoppingCartService.addCartItem(userId, requestDto);
-
-        assertNotNull(result);
-        verify(shoppingCartRepository).save(cart);
+        assertThrows(
+                EntityNotFoundException.class,
+                () -> shoppingCartService.addCartItem(1L, requestDto)
+        );
     }
 }
